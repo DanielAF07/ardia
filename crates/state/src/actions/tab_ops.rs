@@ -1038,16 +1038,15 @@ impl Tx<'_> {
             }
         }
         let mut out = tiles;
+        let numbering = Numbering {
+            active: active.as_ref(),
+            eligible,
+            folders,
+            children_of: &children_of,
+            split_of_tab: &split_of_tab,
+        };
         for entry in pinned.iter().chain(list.iter()) {
-            self.numbered_row(
-                entry,
-                active.as_ref(),
-                eligible,
-                folders,
-                &children_of,
-                &split_of_tab,
-                &mut out,
-            );
+            self.numbered_row(entry, &numbering, &mut out);
         }
         out
     }
@@ -1063,17 +1062,14 @@ impl Tx<'_> {
             .map(|t| t.id.clone())
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn numbered_row(
-        &self,
-        entry: &NumberedEntry,
-        active: Option<&TabId>,
-        eligible: &dyn Fn(&Tab) -> bool,
-        folders: CollapsedFolders,
-        children_of: &HashMap<&GroupId, Vec<&TabGroup>>,
-        split_of_tab: &HashMap<TabId, SplitId>,
-        out: &mut Vec<TabId>,
-    ) {
+    fn numbered_row(&self, entry: &NumberedEntry, numbering: &Numbering, out: &mut Vec<TabId>) {
+        let Numbering {
+            active,
+            eligible,
+            folders,
+            children_of,
+            split_of_tab,
+        } = *numbering;
         match entry {
             NumberedEntry::Tab(id) => out.push(id.clone()),
             NumberedEntry::Split(split) => {
@@ -1096,15 +1092,7 @@ impl Tx<'_> {
                 let entries = self.group_entries(g, children_of, split_of_tab);
                 if !group.collapsed {
                     for e in &entries {
-                        self.numbered_row(
-                            e,
-                            active,
-                            eligible,
-                            folders,
-                            children_of,
-                            split_of_tab,
-                            out,
-                        );
+                        self.numbered_row(e, numbering, out);
                     }
                     return;
                 }
@@ -1141,7 +1129,7 @@ impl Tx<'_> {
                     out.extend(header);
                 }
                 for e in kept {
-                    self.numbered_row(e, active, eligible, folders, children_of, split_of_tab, out);
+                    self.numbered_row(e, numbering, out);
                 }
             }
         }
@@ -1248,6 +1236,14 @@ impl Tx<'_> {
 enum CollapsedFolders {
     OneRow,
     Skipped,
+}
+
+struct Numbering<'a> {
+    active: Option<&'a TabId>,
+    eligible: &'a dyn Fn(&Tab) -> bool,
+    folders: CollapsedFolders,
+    children_of: &'a HashMap<&'a GroupId, Vec<&'a TabGroup>>,
+    split_of_tab: &'a HashMap<TabId, SplitId>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
